@@ -119,6 +119,7 @@ def cached_litellm_completion(request):
 
 def litellm_completion(request, cache={"no-cache": True, "no-store": True}):
     kwargs = ujson.loads(request)
+    kwargs.pop("stream", None)
     return litellm.completion(cache=cache, **kwargs)
 
 
@@ -249,10 +250,15 @@ class LitellmModel(LM):
         )
         response_dict = response.json()
         self.log_usage(response_dict)
-        outputs = [
-            c.message.content if hasattr(c, "message") else c["text"]
-            for c in response["choices"]
-        ]
+        outputs = []
+        for c in response["choices"]:
+            if hasattr(c, "message"):
+                content = c.message.content
+                if content is None and hasattr(c.message, "reasoning_content"):
+                    content = c.message.reasoning_content
+                outputs.append(content or "")
+            else:
+                outputs.append(c["text"])
 
         # Logging, with removed api key & where `cost` is None on cache hit.
         kwargs = {k: v for k, v in kwargs.items() if not k.startswith("api_")}

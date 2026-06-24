@@ -80,8 +80,10 @@ class Encoder:
             raise ValueError("ENCODER_API_TYPE environment variable is not set.")
 
         if encoder_type.lower() == "openai":
-            self.embedding_model_name = "text-embedding-3-small"
+            self.embedding_model_name = os.getenv("ENCODER_MODEL", "text-embedding-3-small")
             self.kargs = {"api_key": api_key or os.getenv("OPENAI_API_KEY")}
+            if "nvidia" in self.embedding_model_name.lower():
+                self.kargs["input_type"] = "query"
         elif encoder_type.lower() == "azure":
             self.embedding_model_name = "azure/text-embedding-3-small"
             self.kargs = {
