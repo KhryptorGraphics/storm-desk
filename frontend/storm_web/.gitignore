@@ -1,3 +1,4 @@
-""" secrets.toml example - copy to secrets.toml and fill in keys """
-secrets.tomlnode_modules/
+# Copy secrets.toml.example to secrets.toml and fill in your keys
+secrets.toml
+node_modules/
 runs/
