@@ -1,4 +1,4 @@
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { submitRun, ApiError, getLlmProviders } from "../api";
 import { saveStoredSecrets } from "../lib/secretStore";
@@ -24,6 +24,7 @@ const COSTORM_ROLES = [
 
 export default function NewRunPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [pipeline, setPipeline] = useState<Pipeline>("storm");
   const [topic, setTopic] = useState("");
   const [lmProvider, setLmProvider] = useState("openai");
@@ -75,6 +76,45 @@ export default function NewRunPage() {
   useEffect(() => {
     getLlmProviders().then(setProviders).catch(() => {});
   }, []);
+
+  // Prefill form from cloned run config (passed via router state)
+  useEffect(() => {
+    const st = location.state as { cloneConfig?: Record<string, unknown> } | null;
+    if (!st?.cloneConfig) return;
+    const c = st.cloneConfig;
+    if (c.pipeline) setPipeline(c.pipeline as Pipeline);
+    if (c.topic) setTopic(c.topic as string);
+    if (c.retriever) setRetriever(c.retriever as string);
+    if (c.lm_provider) setLmProvider(c.lm_provider as string);
+    if (c.lm_models) setLmModels(c.lm_models as Record<string, string>);
+    const p = c.params as Record<string, unknown> | undefined;
+    if (p) {
+      if (p.do_research !== undefined) setDoResearch(p.do_research as boolean);
+      if (p.do_generate_outline !== undefined) setDoGenerateOutline(p.do_generate_outline as boolean);
+      if (p.do_generate_article !== undefined) setDoGenerateArticle(p.do_generate_article as boolean);
+      if (p.do_polish_article !== undefined) setDoPolishArticle(p.do_polish_article as boolean);
+      if (p.remove_duplicate !== undefined) setRemoveDuplicate(p.remove_duplicate as boolean);
+      if (p.max_conv_turn !== undefined) setMaxConvTurn(p.max_conv_turn as number);
+      if (p.max_perspective !== undefined) setMaxPerspective(p.max_perspective as number);
+      if (p.max_search_queries_per_turn !== undefined) setMaxSearchQueriesPerTurn(p.max_search_queries_per_turn as number);
+      if (p.disable_perspective !== undefined) setDisablePerspective(p.disable_perspective as boolean);
+      if (p.search_top_k !== undefined) setSearchTopK(p.search_top_k as number);
+      if (p.retrieve_top_k !== undefined) setRetrieveTopK(p.retrieve_top_k as number);
+      if (p.max_thread_num !== undefined) setMaxThreadNum(p.max_thread_num as number);
+      if (p.warm_start_first !== undefined) setWarmStartFirst(p.warm_start_first as boolean);
+      if (p.max_turns !== undefined) setMaxTurns(p.max_turns as number);
+      if (p.rag_only_baseline_mode !== undefined) setRagOnly(p.rag_only_baseline_mode as boolean);
+      if (p.warmstart_max_num_experts !== undefined) setWarmstartMaxNumExperts(p.warmstart_max_num_experts as number);
+      if (p.warmstart_max_turn_per_experts !== undefined) setWarmstartMaxTurnPerExperts(p.warmstart_max_turn_per_experts as number);
+      if (p.warmstart_max_thread !== undefined) setWarmstartMaxThread(p.warmstart_max_thread as number);
+      if (p.max_search_queries !== undefined) setMaxSearchQueries(p.max_search_queries as number);
+      if (p.node_expansion_trigger_count !== undefined) setNodeExpansionTriggerCount(p.node_expansion_trigger_count as number);
+      if (p.disable_moderator !== undefined) setDisableModerator(p.disable_moderator as boolean);
+      if (p.disable_multi_experts !== undefined) setDisableMultiExperts(p.disable_multi_experts as boolean);
+      if (p.max_num_round_table_experts !== undefined) setMaxNumRoundTableExperts(p.max_num_round_table_experts as number);
+      if (p.moderator_override_N_consecutive_answering_turn !== undefined) setModeratorOverrideNConsecutiveAnsweringTurn(p.moderator_override_N_consecutive_answering_turn as number);
+    }
+  }, [location.state]);
 
   const handleSubmit = async () => {
     if (!topic.trim()) {
@@ -176,6 +216,11 @@ export default function NewRunPage() {
           <label>LLM Provider</label>
           <LlmPicker value={lmProvider} onChange={setLmProvider} secret={lmSecret} onSecretChange={setLmSecret} roles={roles} lmModels={lmModels} setLmModels={setLmModels} />
         </div>
+        {lmProvider === "nvidia" && (
+          <div className="panel" style={{ padding: "0.75rem", fontSize: "0.85rem", color: "var(--muted)" }}>
+            ⚡ Auto-routing: article generation roles will use a local fallback provider (Ollama) to avoid NVIDIA NIM connection drops on long generations.
+          </div>
+        )}
         <div className="form-row">
           <label>Retriever</label>
           <RetrieverPicker value={retriever} onChange={setRetriever} secrets={retrieverSecrets} setSecrets={setRetrieverSecrets} />

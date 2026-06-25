@@ -35,6 +35,7 @@ const ALL_SECRET_KEYS = [
   "AZURE_AI_SEARCH_INDEX_NAME",
   "QDRANT_API_KEY",
   "QDRANT_URL",
+  "ENCODER_API_TYPE",
 ] as const;
 
 export default function SettingsPage() {

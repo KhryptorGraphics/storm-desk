@@ -57,6 +57,13 @@ export default function RunDetailPage() {
               Cancel
             </button>
           )}
+          <button
+            className="secondary"
+            onClick={() => navigate("/runs/new", { state: { cloneConfig: config } })}
+            title="Start a new run with the same configuration"
+          >
+            Clone
+          </button>
           <Link to="/runs">
             <button className="secondary">Back</button>
           </Link>
