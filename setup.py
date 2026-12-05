@@ -35,4 +35,10 @@ setup(
     ],
     python_requires=">=3.10",
     install_requires=requirements,
+    entry_points={
+        "console_scripts": [
+            "storm-research-mcp=storm_research.mcp_server:main",
+            "storm-research=storm_research.cli:main",
+        ],
+    },
 )
