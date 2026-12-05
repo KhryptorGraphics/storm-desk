@@ -92,14 +92,25 @@ LLM_PROVIDERS: Dict[str, Dict[str, Any]] = {
     },
     "nvidia": {
         "prefix": "nvidia_nim/",
-        "default_model": "nvidia/llama-3.3-nemotron-super-49b-v1",
+        "default_model": "nvidia/nemotron-3-ultra-550b-a55b",
         "key_env": "NVIDIA_API_KEY",
         "key_field": "nvidia_api_key",
-        "models": ["nvidia/llama-3.3-nemotron-super-49b-v1", "nvidia/llama-3.1-nemotron-nano-8b-v1", "nvidia/nemotron-3-ultra-550b-a55b"],
+        # The NIM catalog retires models; these were listed by
+        # https://integrate.api.nvidia.com/v1/models on 2026-12-05.
+        "models": [
+            "nvidia/nemotron-3-ultra-550b-a55b",
+            "nvidia/nemotron-3.5-lightning-30b-a3b",
+            "nvidia/nemotron-3.5-super-vl-120b-a12b",
+            "mistralai/mistral-large-4-1t-a52b",
+            "moonshotai/kimi-k3.1-pro",
+            "z-ai/glm-5.3-flash",
+        ],
         "api_base": "https://integrate.api.nvidia.com/v1",
         "timeout": 600,
         # Auto-routing: NVIDIA NIM drops connections on long generations.
-        # These roles are routed to a fallback provider when nvidia is selected.
+        # These roles are routed to a fallback provider when nvidia is selected
+        # and the fallback model is actually available (runner_factory checks
+        # Ollama's model list; a missing model keeps the role on nvidia).
         "fallback_provider": "ollama",
         "fallback_model": "ollama/qwen3.6:27b",
         "fallback_roles": ["article_gen_lm", "article_polish_lm", "utterance_polishing_lm", "question_answering_lm"],
@@ -170,6 +181,7 @@ ALL_SECRET_KEYS: List[str] = sorted(
         "QDRANT_API_KEY",
         "QDRANT_URL",
         "ENCODER_API_TYPE",
+        "ENCODER_MODEL",
     }
 )
 
@@ -199,6 +211,7 @@ class Secrets(BaseModel):
     AZURE_API_VERSION: Optional[str] = None
     NVIDIA_API_KEY: Optional[str] = None
     ENCODER_API_TYPE: Optional[str] = None
+    ENCODER_MODEL: Optional[str] = None
     # Retrievers
     YDC_API_KEY: Optional[str] = None
     BING_SEARCH_API_KEY: Optional[str] = None

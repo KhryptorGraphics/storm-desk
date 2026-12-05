@@ -9,7 +9,10 @@ retrieval or LM implementations are created here.
 
 from __future__ import annotations
 
+import functools
+import json
 import os
+import urllib.request
 from typing import Any, Dict, List, Optional
 
 from .config import (
@@ -67,6 +70,10 @@ def _apply_to_env(secrets: Secrets) -> None:
         # code checks os.environ directly so we also overwrite when the value
         # came from per-request. Use plain assignment to guarantee presence.
         os.environ[k] = v
+    # litellm's nvidia_nim provider (chat and the Co-STORM encoder's
+    # embeddings) reads NVIDIA_NIM_API_KEY; the registry calls it NVIDIA_API_KEY.
+    if secrets.NVIDIA_API_KEY and not os.environ.get("NVIDIA_NIM_API_KEY"):
+        os.environ["NVIDIA_NIM_API_KEY"] = secrets.NVIDIA_API_KEY
 
 
 def _get_secret(secrets: Secrets, key: str) -> Optional[str]:
@@ -127,14 +134,33 @@ def _build_lm(provider_key: str, model_override: Optional[str], secrets: Secrets
         if timeout:
             kwargs["timeout"] = timeout
         kwargs["num_retries"] = 2
-        kwargs["max_tokens"] = 2000
+        # NIM's catalog models reason before answering, and the reasoning counts
+        # against max_tokens: at 2000 the lead section spent every token thinking.
+        kwargs["max_tokens"] = 8192
 
     return LitellmModel(model=full_model, **kwargs)
 
 
+@functools.lru_cache(maxsize=8)
+def _ollama_has_model(api_base: str, model: str) -> bool:
+    """True when the Ollama server at ``api_base`` lists ``model`` (``name:tag``).
+
+    Read once per process (``/api/tags``, 3 s timeout); an unreachable server
+    counts as "no".
+    """
+    try:
+        with urllib.request.urlopen(api_base.rstrip("/") + "/api/tags", timeout=3) as r:
+            names = {m.get("name") for m in json.load(r).get("models", [])}
+    except (OSError, ValueError):
+        return False
+    want = model if ":" in model else model + ":latest"
+    return want in names
+
+
 def _get_fallback_override(provider_key: str, role: str, secrets: Secrets) -> Optional[str]:
     """If the provider has auto-routing config and the role is a fallback role,
-    return (fallback_provider, fallback_model) if the fallback key is available."""
+    return (fallback_provider, fallback_model) if the fallback is available:
+    its key is set, and for Ollama the model is pulled on the server."""
     info = LLM_PROVIDERS.get(provider_key, {})
     fallback_roles = info.get("fallback_roles", [])
     if role not in fallback_roles:
@@ -147,6 +173,10 @@ def _get_fallback_override(provider_key: str, role: str, secrets: Secrets) -> Op
     fb_key_env = fb_info.get("key_env")
     if fb_key_env and not _get_secret(secrets, fb_key_env):
         return None  # fallback key not available, can't auto-route
+    if fb_provider == "ollama":
+        base = _get_secret(secrets, "OLLAMA_API_BASE") or "http://localhost:11434"
+        if not _ollama_has_model(base, fb_model.removeprefix(fb_info.get("prefix", ""))):
+            return None  # model not pulled: keep the role on the selected provider
     return (fb_provider, fb_model)
 
 

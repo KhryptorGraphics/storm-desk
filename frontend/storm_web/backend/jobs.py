@@ -386,6 +386,8 @@ class JobManager:
         for i, stage in enumerate(stages_to_run):
             if cancel_event.is_set():
                 return
+            if stage == "article":
+                _require_sources(runner, req.retriever)
             emit(stage, f"Starting {stage} stage…", None)
             runner.run(
                 topic=req.topic,
@@ -438,6 +440,30 @@ class JobManager:
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+
+
+def _require_sources(runner, retriever: str) -> None:
+    """Stop before the article stage when the research stage collected no sources.
+
+    STORM cannot write a cited article without sources: its article stage then
+    fails deep in sklearn ("Expected 2D array, got 1D array instead: array=[]").
+    An empty ``raw_search_results.json`` means every search returned nothing,
+    usually because the retriever's upstream engines were throttling.
+    """
+    import json
+
+    path = os.path.join(getattr(runner, "article_output_dir", ""), "raw_search_results.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            found = json.load(f)
+    except (OSError, ValueError):
+        return  # no research output on disk (research skipped): let STORM decide
+    if not found:
+        raise RuntimeError(
+            f"NoSources: every search through retriever '{retriever}' returned no results, "
+            "so there is nothing to cite. Retry in a few minutes (search engines may be "
+            "rate-limiting) or start the run with another retriever (searxng, tavily)."
+        )
 
 
 def _now() -> str:

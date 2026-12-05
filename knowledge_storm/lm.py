@@ -255,7 +255,17 @@ class LitellmModel(LM):
             if hasattr(c, "message"):
                 content = c.message.content
                 if content is None and hasattr(c.message, "reasoning_content"):
-                    content = c.message.reasoning_content
+                    if getattr(c, "finish_reason", None) == "length":
+                        # A reasoning model that hit max_tokens before answering:
+                        # reasoning_content is its unfinished thinking, not an
+                        # answer, and must not end up in the article.
+                        logging.warning(
+                            "%s stopped at max_tokens while still reasoning; "
+                            "no answer was produced (raise max_tokens)",
+                            self.model,
+                        )
+                    else:
+                        content = c.message.reasoning_content
                 outputs.append(content or "")
             else:
                 outputs.append(c["text"])

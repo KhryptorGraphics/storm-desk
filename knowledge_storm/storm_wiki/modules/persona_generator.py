@@ -7,10 +7,18 @@ import requests
 from bs4 import BeautifulSoup
 
 
+# Wikimedia answers 403 to generic client User-Agents (python-requests/x);
+# its policy asks for a descriptive one: https://meta.wikimedia.org/wiki/User-Agent_policy
+_WIKI_HEADERS = {
+    "User-Agent": "knowledge-storm/1.1 (https://github.com/stanford-oval/storm) python-requests"
+}
+
+
 def get_wiki_page_title_and_toc(url):
     """Get the main title and table of contents from an url of a Wikipedia page."""
 
-    response = requests.get(url)
+    response = requests.get(url, headers=_WIKI_HEADERS, timeout=30)
+    response.raise_for_status()
     soup = BeautifulSoup(response.content, "html.parser")
 
     # Get the main title from the first h1 tag

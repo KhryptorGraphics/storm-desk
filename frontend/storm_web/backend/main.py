@@ -29,6 +29,7 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile, File
 from fastapi.middleware.cors import CORSMiddleware
 
 from fastapi.staticfiles import StaticFiles
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from sse_starlette.sse import EventSourceResponse
 
 from .config import (
@@ -45,6 +46,7 @@ from .config import (
 from .jobs import get_manager
 from .runner_factory import MissingSecretError, UnsupportedRetrieverError
 from .serializers import (
+    find_article_dir,
     read_article_from_disk,
     serialize_mindmap,
 )
@@ -608,8 +610,9 @@ def _article_mtime(output_dir: str) -> Optional[str]:
     Mirrors :func:`read_article_from_disk`'s file preference (polished first,
     then draft) so the timestamp tracks the file the user actually sees.
     """
+    article_dir = find_article_dir(output_dir)
     for fname in ("storm_gen_article_polished.txt", "storm_gen_article.txt"):
-        p = Path(output_dir) / fname
+        p = Path(article_dir) / fname
         if p.exists():
             return datetime.fromtimestamp(p.stat().st_mtime, tz=timezone.utc).isoformat()
     return None
@@ -634,9 +637,25 @@ def _secret_error(e: Exception) -> Dict[str, Any]:
 _FRONTEND_DIST = Path(__file__).resolve().parent.parent / "frontend" / "dist"
 
 
+class _SPAStaticFiles(StaticFiles):
+    """The built SPA with history-API fallback: a client route (no file
+    extension, not under ``/api``) serves ``index.html``, so reloading or opening
+    ``/runs/<id>`` or ``/settings`` loads the app instead of a 404. Missing files
+    (``/assets/x.js``) and unknown API paths still answer 404."""
+
+    async def get_response(self, path: str, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as e:
+            last = path.rsplit("/", 1)[-1]
+            if e.status_code != 404 or path == "api" or path.startswith("api/") or "." in last:
+                raise
+            return await super().get_response("index.html", scope)
+
+
 def _mount_static() -> None:
     if _FRONTEND_DIST.exists():
-        app.mount("/", StaticFiles(directory=str(_FRONTEND_DIST), html=True), name="spa")
+        app.mount("/", _SPAStaticFiles(directory=str(_FRONTEND_DIST), html=True), name="spa")
 
 
 _mount_static()

@@ -46,15 +46,42 @@ def serialize_storm_article(article) -> Dict[str, Any]:
     }
 
 
+_ARTICLE_FILES = ("storm_gen_article_polished.txt", "storm_gen_article.txt")
+
+
+def find_article_dir(output_dir: str) -> str:
+    """Return the directory that holds the run's article files.
+
+    ``STORMWikiRunner`` writes into ``<output_dir>/<Topic_Name>/`` (its
+    ``article_output_dir``), not into ``output_dir`` itself. Older layouts kept
+    the files directly in ``output_dir``; that is checked first. Falls back to
+    ``output_dir`` when no article exists yet.
+    """
+    if any(os.path.exists(os.path.join(output_dir, f)) for f in _ARTICLE_FILES):
+        return output_dir
+    try:
+        subdirs = sorted(
+            e.path for e in os.scandir(output_dir) if e.is_dir(follow_symlinks=False)
+        )
+    except OSError:
+        return output_dir
+    for sub in subdirs:
+        if any(os.path.exists(os.path.join(sub, f)) for f in _ARTICLE_FILES):
+            return sub
+    return output_dir
+
+
 def read_article_from_disk(output_dir: str, topic: str = "") -> Optional[Dict[str, Any]]:
     """Read the latest article from ``output_dir`` on disk.
 
-    Checks for ``storm_gen_article_polished.txt`` (polished) falling back to
+    Looks in the run's article directory (:func:`find_article_dir`) for
+    ``storm_gen_article_polished.txt`` (polished) falling back to
     ``storm_gen_article.txt`` (draft). Reads references from ``url_to_info.json``.
     """
-    polished = os.path.join(output_dir, "storm_gen_article_polished.txt")
-    draft = os.path.join(output_dir, "storm_gen_article.txt")
-    refs_path = os.path.join(output_dir, "url_to_info.json")
+    article_dir = find_article_dir(output_dir)
+    polished = os.path.join(article_dir, "storm_gen_article_polished.txt")
+    draft = os.path.join(article_dir, "storm_gen_article.txt")
+    refs_path = os.path.join(article_dir, "url_to_info.json")
 
     body = None
     for path in [polished, draft]:
